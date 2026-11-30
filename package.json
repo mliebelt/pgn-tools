@@ -23,7 +23,7 @@
   "types": "lib/index.umd.d.ts",
   "dependencies": {
     "@mliebelt/pgn-parser": "^1.4.20",
-    "@mliebelt/pgn-reader": "^1.2.31",
+    "@mliebelt/pgn-reader": "^1.2.32",
     "@mliebelt/pgn-types": "^1.0.4",
     "@mliebelt/pgn-writer": "^1.1.0",
     "commander": "^15.1.0",
