@@ -32,7 +32,7 @@
   "devDependencies": {
     "@rollup/plugin-commonjs": "^29.0.3",
     "@rollup/plugin-node-resolve": "^16.0.3",
-    "@types/node": "^26.6.6",
+    "@types/node": "^26.6.11",
     "mock-stdin": "^1.0.0",
     "rollup": "^4.68.8",
     "rollup-plugin-dts": "^6.5.1",
