@@ -22,10 +22,10 @@
   "module": "lib/index.umd.js",
   "types": "lib/index.umd.d.ts",
   "dependencies": {
-    "@mliebelt/pgn-parser": "^1.4.19",
-    "@mliebelt/pgn-reader": "^1.2.31",
+    "@mliebelt/pgn-parser": "^1.4.20",
+    "@mliebelt/pgn-reader": "^1.2.32",
     "@mliebelt/pgn-types": "^1.0.4",
-    "@mliebelt/pgn-writer": "^1.0.5",
+    "@mliebelt/pgn-writer": "^1.1.0",
     "commander": "^15.1.0",
     "date-fns": "^4.4.0"
   },
@@ -34,11 +34,9 @@
     "@rollup/plugin-node-resolve": "^16.0.3",
     "@types/node": "^26.6.11",
     "mock-stdin": "^1.0.0",
-    "rollup": "^4.68.8",
+    "rollup": "^4.69.0",
     "rollup-plugin-dts": "^6.5.1",
-    "ts-loader": "^9.6.2",
-    "ts-node": "^10.9.2",
-    "tsm": "^2.0.0",
+    "tsx": "^4.23.15",
     "typescript": "^6.0.3",
     "uvu": "^0.5.6"
   },
@@ -49,7 +47,7 @@
     "cjs": "tsc -p tsconfig.json",
     "umd": "rollup lib/mjs/index.js -c rollup.config.mjs -o lib/index.umd.js -f umd",
     "dts": "rollup -c rollup.config-dts.mjs",
-    "test": "uvu -r tsm test",
+    "test": "uvu -r tsx test",
     "prepare": "npm run build && npm test",
     "pgnp-duplicates": "node ./bin/pgnp-duplicates.js"
   }
