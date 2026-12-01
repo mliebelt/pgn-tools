@@ -29,6 +29,7 @@ To allow that, we have to define for which parts we use which words.
 The current implementation is very early, but I want to provide some overview of what was already achieved, and what will be next.
 
 * `readFile`: Sufficiently well implemented, should be usable directly by other commands then.
+* `write`: Writes games as PGN. Mapped games (see `readFiles` with `mapInput`) are written one file per original file, all games of a file into the same file. Options: `dir` (output directory, default: directory of the original file), `prefix` and `suffix` (added to the file name: `<prefix><name><suffix>.pgn`), `toFile: false` (return the PGN strings instead of writing). Without `dir`, `prefix` and `suffix`, the original files are overwritten.
 
 ## Development
 
