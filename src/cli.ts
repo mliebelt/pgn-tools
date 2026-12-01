@@ -3,6 +3,8 @@ import { parseGames, ParseTree } from '@mliebelt/pgn-parser'
 import { readFileSync } from 'fs'
 import { readFiles } from './pgn-tools'
 import { write } from './write'
+import { strip } from './strip'
+import { MappedParseTrees, StripOptions } from './types'
 
 /**
  * Command line interface of pgn-tools: `pgn-tools <command> [options] [files...]`.
@@ -38,6 +40,10 @@ type ParsedInput = { name: string, games?: ParseTree[] }
 
 class UsageError extends Error {}
 
+type OutputOptions = { dir?: string, prefix?: string, suffix?: string, inPlace?: boolean }
+
+type StripCliOptions = { novariants?: boolean, nocomments?: boolean, nonags?: boolean, notags?: boolean, tags?: string, all?: boolean }
+
 /**
  * Runs the CLI with the given arguments (without `node` and the script name).
  * @returns the exit code
@@ -57,7 +63,8 @@ export async function run(argv: string[], io: CliIO = defaultIO): Promise<number
 Examples:
   pgn-tools parse --pretty game.pgn
   pgn-tools format games/*.pgn --dir out
-  cat game.pgn | pgn-tools format
+  pgn-tools strip --novariants --nocomments game.pgn
+  cat game.pgn | pgn-tools strip --notags | pgn-tools parse
 
 Exit codes: 0 ok, 1 invalid games, 2 usage or read error.
 Use "pgn-tools <command> -h" for the options of a command.`)
@@ -76,25 +83,50 @@ Use "pgn-tools <command> -h" for the options of a command.`)
             io.stdout(JSON.stringify(result, null, opts.pretty ? 2 : undefined) + '\n')
         })
 
-    program.command('format')
-        .description('Parse PGN and write it again in a normalised format.')
-        .argument('[files...]', 'PGN files to read (default: stdin)')
+    /** Options of all commands that write PGN: stdout by default, files only if asked for. */
+    const addOutputOptions = (command: Command) => command
         .option('-d, --dir <dir>', 'write the files to this directory instead of stdout')
         .option('--prefix <prefix>', 'write the files with this prefix instead of stdout: <prefix><name>.pgn')
         .option('--suffix <suffix>', 'write the files with this suffix instead of stdout: <name><suffix>.pgn')
         .option('-i, --in-place', 'overwrite the original files instead of writing to stdout')
-        .action((files: string[], opts: { dir?: string, prefix?: string, suffix?: string, inPlace?: boolean }) => {
-            const toFile = !!(opts.dir || opts.prefix || opts.suffix || opts.inPlace)
-            if (toFile && files.length === 0) {
-                throw new UsageError('Writing to files needs input files, stdin can only be written to stdout.')
+
+    /** Reads and parses the files (or stdin), transforms the games, and writes them as PGN. */
+    const writePgn = (files: string[], opts: OutputOptions, transform: (games: MappedParseTrees) => MappedParseTrees) => {
+        const toFile = !!(opts.dir || opts.prefix || opts.suffix || opts.inPlace)
+        if (toFile && files.length === 0) {
+            throw new UsageError('Writing to files needs input files, stdin can only be written to stdout.')
+        }
+        const parsed = parseInputs(readInputs(files, io), io, setExit)
+        const games = transform(new Map(parsed.filter(p => p.games?.length).map(p => [p.name, p.games!])))
+        if (toFile) {
+            write(games, { dir: opts.dir, prefix: opts.prefix, suffix: opts.suffix })
+        } else {
+            io.stdout([...write(games, { toFile: false }).values()].join('\n'))
+        }
+    }
+
+    addOutputOptions(program.command('format')
+        .description('Parse PGN and write it again in a normalised format.')
+        .argument('[files...]', 'PGN files to read (default: stdin)'))
+        .action((files: string[], opts: OutputOptions) => writePgn(files, opts, games => games))
+
+    addOutputOptions(program.command('strip')
+        .description('Remove variations, comments, NAGs or tags, and write the games as PGN. Without options: --all.')
+        .argument('[files...]', 'PGN files to read (default: stdin)')
+        .option('--novariants', 'remove all variations')
+        .option('--nocomments', 'remove all comments (including [%...] commands and the game comment)')
+        .option('--nonags', 'remove all NAGs ($1, !, ...)')
+        .option('--notags', 'remove all tags but Result')
+        .option('--tags <names>', 'remove the tags with these names, separated by comma: --tags WhiteElo,BlackElo')
+        .option('--all', 'remove everything but the main line: variations, comments and NAGs (tags are kept)'))
+        .action((files: string[], opts: OutputOptions & StripCliOptions) => {
+            if (opts.notags && opts.tags) {
+                throw new UsageError('Use either --notags or --tags, not both.')
             }
-            const parsed = parseInputs(readInputs(files, io), io, setExit)
-            const games = new Map(parsed.filter(p => p.games?.length).map(p => [p.name, p.games!]))
-            if (toFile) {
-                write(games, { dir: opts.dir, prefix: opts.prefix, suffix: opts.suffix })
-            } else {
-                io.stdout([...write(games, { toFile: false }).values()].join('\n'))
-            }
+            const notags = opts.tags ? opts.tags.split(',').map(t => t.trim()).filter(t => t) : opts.notags
+            const options: StripOptions = { novariants: opts.novariants, nocomments: opts.nocomments, nonags: opts.nonags, notags, all: opts.all }
+            const nothingGiven = Object.values(options).every(v => v === undefined)
+            writePgn(files, opts, games => strip(games, nothingGiven ? { all: true } : options) as MappedParseTrees)
         })
 
     for (const command of program.commands) {

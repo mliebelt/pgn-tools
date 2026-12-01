@@ -29,6 +29,7 @@ To allow that, we have to define for which parts we use which words.
 The current implementation is very early, but I want to provide some overview of what was already achieved, and what will be next.
 
 * `readFile`: Sufficiently well implemented, should be usable directly by other commands then.
+* `strip`: Removes variations, comments, NAGs and tags (options `novariants`, `nocomments`, `nonags`, `noannotations`, `notags`, `all`), in the main line and in all variations. Returns changed copies.
 * `write`: Writes games as PGN. Mapped games (see `readFiles` with `mapInput`) are written one file per original file, all games of a file into the same file. Options: `dir` (output directory, default: directory of the original file), `prefix` and `suffix` (added to the file name: `<prefix><name><suffix>.pgn`), `toFile: false` (return the PGN strings instead of writing). Without `dir`, `prefix` and `suffix`, the original files are overwritten.
 
 ## Command Line
@@ -39,6 +40,7 @@ The command line tool is `pgn-tools <command> [options] [files...]` (Node.js 22.
 |---|---|---|
 | `parse` | Writes the games as JSON (parse tree of pgn-parser), one array with all games. | `-p, --pretty`: indent the JSON. `-m, --map`: object from file name to games. |
 | `format` | Writes the games again as normalised PGN. | `-d, --dir <dir>`, `--prefix <prefix>`, `--suffix <suffix>`: write files (`<dir>/<prefix><name><suffix>.pgn`) instead of stdout. `-i, --in-place`: overwrite the original files. |
+| `strip` | Removes parts of the games and writes them as PGN. Without options: `--all`. | `--novariants`, `--nocomments` (also `[%...]` commands and the game comment), `--nonags`, `--notags` (all tags but `Result`), `--tags <a,b>` (only these tags), `--all` (variations, comments and NAGs; tags are kept). Output options as for `format`. |
 
 Examples:
 
@@ -46,6 +48,7 @@ Examples:
 pgn-tools parse --pretty game1.pgn
 pgn-tools format games/*.pgn --dir normalised
 cat game1.pgn | pgn-tools format | pgn-tools parse
+pgn-tools strip --nocomments --nonags --suffix -clean games/*.pgn
 ```
 
 Exit codes: `0` ok, `1` invalid games (parse errors are reported on stderr with file, line and column; the other files are still processed), `2` usage or read error.

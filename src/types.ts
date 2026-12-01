@@ -8,7 +8,7 @@ export type StripOptions = {
     illegalComments?: boolean,
     noannotations?: boolean,
     moveNumbers?: boolean,
-    notags?: string[],
+    notags?: boolean | string[],
     novariants?: boolean,
     all?: boolean
 }

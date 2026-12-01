@@ -31,6 +31,7 @@ for (const flag of ['-h', '--help', '-?']) {
         assert.match(out, 'Usage: pgn-tools');
         assert.match(out, /parse \[options\] \[files\.\.\.\]/);
         assert.match(out, /format \[options\] \[files\.\.\.\]/);
+        assert.match(out, /strip \[options\] \[files\.\.\.\]/);
     });
 
     helpSuite(`should show the options of a command for ${flag}`, async () => {
@@ -172,6 +173,58 @@ formatSuite('should refuse to write stdin to files', async ({ dir }) => {
     assert.equal(readdirSync(dir), []);
 });
 
+const stripSuite = suite<Context>('When stripping with the CLI', { dir: '' });
+
+stripSuite.before.each(context => {
+    context.dir = mkdtempSync(join(tmpdir(), 'pgn-tools-cli-'));
+});
+
+stripSuite.after.each(context => {
+    rmSync(context.dir, { recursive: true, force: true });
+});
+
+const STRIP_PGN = '[Event "E"]\n[WhiteElo "2000"]\n\n{GC} 1. e4! {c1} e5 (1... c5 {c3}) 2. Nf3 $14 1-0';
+
+stripSuite('should strip everything but the main line without options', async () => {
+    const { code, out } = await cli(['strip'], STRIP_PGN);
+    assert.is(code, EXIT_OK);
+    assert.is(out, '[Event "E"]\n[Result "1-0"]\n[WhiteElo "2000"]\n\n1. e4 e5 2. Nf3 1-0\n');
+});
+
+stripSuite('should strip only what is given', async () => {
+    assert.match((await cli(['strip', '--novariants'], STRIP_PGN)).out, '{GC} 1. e4$1 {c1} e5 2. Nf3$14 1-0');
+    assert.match((await cli(['strip', '--nocomments'], STRIP_PGN)).out, '\n1. e4$1 e5 ( 1... c5 ) 2. Nf3$14 1-0');
+    assert.match((await cli(['strip', '--nonags'], STRIP_PGN)).out, '{GC} 1. e4 {c1} e5 ( 1... c5 {c3} ) 2. Nf3 1-0');
+    assert.match((await cli(['strip', '--nocomments', '--nonags'], STRIP_PGN)).out, '\n1. e4 e5 ( 1... c5 ) 2. Nf3 1-0');
+});
+
+stripSuite('should strip tags with --notags or --tags', async () => {
+    assert.ok((await cli(['strip', '--notags'], STRIP_PGN)).out.startsWith('[Result "1-0"]\n\n{GC}'));
+    assert.ok((await cli(['strip', '--tags', 'WhiteElo, Unknown'], STRIP_PGN)).out.startsWith('[Event "E"]\n[Result "1-0"]\n\n{GC}'));
+});
+
+stripSuite('should refuse --notags together with --tags', async () => {
+    const { code, err, out } = await cli(['strip', '--notags', '--tags', 'Event'], STRIP_PGN);
+    assert.is(code, EXIT_USAGE);
+    assert.match(err, 'either --notags or --tags');
+    assert.is(out, '');
+});
+
+stripSuite('should write files with the output options', async ({ dir }) => {
+    const file = join(dir, 'game.pgn');
+    writeFileSync(file, STRIP_PGN);
+    assert.is((await cli(['strip', '--suffix', '-main', file])).code, EXIT_OK);
+    assert.is(readFileSync(join(dir, 'game-main.pgn'), 'utf8'), '[Event "E"]\n[Result "1-0"]\n[WhiteElo "2000"]\n\n1. e4 e5 2. Nf3 1-0\n');
+    assert.is((await cli(['strip', '--notags', '-i', file])).code, EXIT_OK);
+    assert.ok(readFileSync(file, 'utf8').startsWith('[Result "1-0"]\n\n{GC}'));
+});
+
+stripSuite('should chain with other commands', async () => {
+    const stripped = (await cli(['strip', '--notags'], STRIP_PGN)).out;
+    const games = JSON.parse((await cli(['parse'], stripped)).out);
+    assert.equal(Object.keys(games[0].tags).filter(t => t !== 'messages'), ['Result']);
+});
+
 // The binary needs the build (`npm run build`), as done in CI before the tests.
 const binary = join(__dirname, '..', 'bin', 'pgn-tools.js');
 const built = existsSync(join(__dirname, '..', 'lib', 'cli.mjs'));
@@ -192,4 +245,5 @@ const binarySuite = suite('When calling the binary');
 helpSuite.run();
 parseSuite.run();
 formatSuite.run();
+stripSuite.run();
 binarySuite.run();

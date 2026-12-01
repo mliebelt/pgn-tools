@@ -1,14 +1,16 @@
 import { suite } from 'uvu';
 import * as assert from 'uvu/assert';
-import { strip } from '../src';
+import { strip, write, MappedParseTrees, StripOptions } from '../src';
 import { parseGames, ParseTree } from '@mliebelt/pgn-parser';
-import { ParseResult, StripOptions } from '../src';
-import { MappedParseTrees } from '../lib/mjs/types';
 
-const parseStrip = function (content: string, options?: StripOptions): ParseResult {
-    let games = parseGames(content);
-    return strip(games, options);
-};
+const PGN = '[Event "E"]\n[White "A"]\n[WhiteElo "2000"]\n\n' +
+    '{Game comment} 1. e4! {c1 [%csl Ga4]} e5 $14 (1... c5 {c3} 2. Nf3 $2 (2. c3 {deep})) 2. Nf3 {c4} 1-0';
+
+/** Parses PGN, strips it, and writes the first game back as PGN. */
+function stripped(options?: StripOptions, pgn = PGN): string {
+    const games = strip(parseGames(pgn), options) as ParseTree[];
+    return write(games, { toFile: false })[0];
+}
 
 const strippingVariantsSuite = suite('When stripping all variants in a list of games');
 
@@ -24,17 +26,78 @@ strippingVariantsSuite('should remove all variants in the games with option nova
     assert.is(res[0].moves[0].variations.length, 0);
 });
 
+strippingVariantsSuite('should keep comments and NAGs with option novariants', () => {
+    const pgn = stripped({ novariants: true });
+    assert.match(pgn, '{Game comment} 1. e4$1 {c1}');
+    assert.match(pgn, '%csl Ga4');
+    assert.match(pgn, 'e5$14 2. Nf3 {c4} 1-0');
+    assert.not.match(pgn, '(');
+});
+
 strippingVariantsSuite.run();
 
 const strippingCommentsSuite = suite('When stripping all comments in a list of games');
 
-strippingCommentsSuite('should remove all comments in all moves with option == all', () => {
-    let games = parseGames("1. e4 { c1} e5 {c2} (2... d5 {c3})");
-    let res = strip(games);
-    assert.ok(res);
+strippingCommentsSuite('should remove all comments, also in variations and the game comment', () => {
+    const pgn = stripped({ nocomments: true });
+    assert.not.match(pgn, '{');
+    assert.match(pgn, '1. e4$1 e5$14 ( 1... c5 2. Nf3$2 ( 2. c3 ) ) 2. Nf3 1-0');
+});
+
+strippingCommentsSuite('should remove comments before moves and diagram commands', () => {
+    const pgn = stripped({ nocomments: true }, '1. e4 {[%clk 0:05:00]} {before} e5 {[%eval 0.3]} *');
+    assert.match(pgn, '1. e4 e5 *');
+    assert.not.match(pgn, '{');
 });
 
 strippingCommentsSuite.run();
+
+const strippingNagsSuite = suite('When stripping NAGs in a list of games');
+
+strippingNagsSuite('should remove all NAGs, also symbols and in variations, and keep comments', () => {
+    const pgn = stripped({ nonags: true });
+    assert.not.match(pgn, '$');
+    assert.match(pgn, '{Game comment} 1. e4 {c1}');
+    assert.match(pgn, '( 1... c5 {c3} 2. Nf3 ( 2. c3 {deep} ) )');
+});
+
+strippingNagsSuite('should remove comments and NAGs with noannotations, and keep variations', () => {
+    assert.match(stripped({ noannotations: true }), '1. e4 e5 ( 1... c5 2. Nf3 ( 2. c3 ) ) 2. Nf3 1-0');
+});
+
+strippingNagsSuite.run();
+
+const strippingAllSuite = suite('When stripping everything but the main line');
+
+for (const options of [undefined, { all: true }]) {
+    strippingAllSuite(`should keep only tags and main line with ${JSON.stringify(options)}`, () => {
+        assert.is(stripped(options), '[Event "E"]\n[White "A"]\n[Result "1-0"]\n[WhiteElo "2000"]\n\n1. e4 e5 2. Nf3 1-0');
+    });
+}
+
+strippingAllSuite('should let explicit options win over all', () => {
+    assert.match(stripped({ all: true, nocomments: false }), '{Game comment} 1. e4 {c1}');
+});
+
+strippingAllSuite.run();
+
+const strippingTagsSuite = suite('When stripping tags');
+
+strippingTagsSuite('should remove all tags but Result with notags', () => {
+    const pgn = stripped({ notags: true });
+    assert.ok(pgn.startsWith('[Result "1-0"]\n\n{Game comment}'));
+    assert.ok(pgn.endsWith(' 1-0'), 'the result is still written');
+});
+
+strippingTagsSuite('should remove only the given tags with a list', () => {
+    assert.ok(stripped({ notags: ['WhiteElo', 'Event', 'Unknown'] }).startsWith('[White "A"]\n[Result "1-0"]\n\n'));
+});
+
+strippingTagsSuite('should keep the tags without notags', () => {
+    assert.match(stripped({ nocomments: true }), '[WhiteElo "2000"]');
+});
+
+strippingTagsSuite.run();
 
 const strippingMappedWaySuite = suite('When stripping a list of games the mapped way');
 
@@ -44,6 +107,13 @@ strippingMappedWaySuite('should have the file name available in the result struc
     let res: MappedParseTrees = strip(games) as MappedParseTrees;
     assert.ok(res.get("test.pgn"));
     assert.is(res.get("test.pgn")![0].moves[0].variations.length, 0);
+});
+
+strippingMappedWaySuite('should not change the given games', () => {
+    const games = parseGames(PGN);
+    const before = JSON.stringify(games);
+    strip(games, { all: true, notags: true });
+    assert.is(JSON.stringify(games), before);
 });
 
 strippingMappedWaySuite.run();
