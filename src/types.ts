@@ -27,6 +27,7 @@ export type ReadOptions = {
 export type WriteOptions = {
     prefix?: string,
     suffix?: string,
+    dir?: string,
     toFile?: boolean
 }
 
