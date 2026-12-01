@@ -31,10 +31,31 @@ The current implementation is very early, but I want to provide some overview of
 * `readFile`: Sufficiently well implemented, should be usable directly by other commands then.
 * `write`: Writes games as PGN. Mapped games (see `readFiles` with `mapInput`) are written one file per original file, all games of a file into the same file. Options: `dir` (output directory, default: directory of the original file), `prefix` and `suffix` (added to the file name: `<prefix><name><suffix>.pgn`), `toFile: false` (return the PGN strings instead of writing). Without `dir`, `prefix` and `suffix`, the original files are overwritten.
 
+## Command Line
+
+The command line tool is `pgn-tools <command> [options] [files...]` (Node.js 22.12 or newer). Every command reads the given files, or stdin if no files are given, and writes to stdout, so commands can be chained with pipes. Help: `-h`, `--help` or `-?` (quote it in zsh: `'-?'`), for the tool and for each command.
+
+| Command | What it does | Options |
+|---|---|---|
+| `parse` | Writes the games as JSON (parse tree of pgn-parser), one array with all games. | `-p, --pretty`: indent the JSON. `-m, --map`: object from file name to games. |
+| `format` | Writes the games again as normalised PGN. | `-d, --dir <dir>`, `--prefix <prefix>`, `--suffix <suffix>`: write files (`<dir>/<prefix><name><suffix>.pgn`) instead of stdout. `-i, --in-place`: overwrite the original files. |
+
+Examples:
+
+```
+pgn-tools parse --pretty game1.pgn
+pgn-tools format games/*.pgn --dir normalised
+cat game1.pgn | pgn-tools format | pgn-tools parse
+```
+
+Exit codes: `0` ok, `1` invalid games (parse errors are reported on stderr with file, line and column; the other files are still processed), `2` usage or read error.
+
 ## Development
 
-To develop the files locally, you have to ensure to do the following before calling the files in directory `bin`:
+To call the command line tool locally:
 
 1. `npm install` to have everything available.
-2. `npm link` that creates local links to your declared bin files (see `package.json`, there `bin` what can be called).
-3. Use the files then locally in the root of the repository: `npm-read -f game1.pgn`.
+2. `npm run build`: the binary `bin/pgn-tools.js` starts the bundle `lib/cli.mjs`.
+3. Call it in the root of the repository: `node bin/pgn-tools.js parse game1.pgn`, or run `npm link` once and use `pgn-tools parse game1.pgn`.
+
+The tests (`npm test`) call the CLI mostly in process (`run()` in `src/cli.ts`). The tests of the binary itself need the build, and are skipped without it.

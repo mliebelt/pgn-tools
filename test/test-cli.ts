@@ -1,0 +1,195 @@
+import { suite } from 'uvu';
+import * as assert from 'uvu/assert';
+import { existsSync, mkdtempSync, readdirSync, readFileSync, rmSync, writeFileSync } from 'fs';
+import { tmpdir } from 'os';
+import { join } from 'path';
+import { spawnSync } from 'child_process';
+import { run, CliIO, EXIT_INVALID, EXIT_OK, EXIT_USAGE } from '../src/cli';
+
+type Result = { code: number, out: string, err: string }
+
+/** Runs the CLI in process, with stdin given as string, and returns exit code, stdout and stderr. */
+async function cli(args: string[], stdin = ''): Promise<Result> {
+    let out = '', err = ''
+    const io: CliIO = {
+        stdout: text => { out += text },
+        stderr: text => { err += text },
+        readStdin: () => stdin,
+    }
+    const code = await run(args, io)
+    return { code, out, err }
+}
+
+type Context = { dir: string }
+
+const helpSuite = suite('When asking the CLI for help');
+
+for (const flag of ['-h', '--help', '-?']) {
+    helpSuite(`should show the commands for ${flag}`, async () => {
+        const { code, out } = await cli([flag]);
+        assert.is(code, EXIT_OK);
+        assert.match(out, 'Usage: pgn-tools');
+        assert.match(out, /parse \[options\] \[files\.\.\.\]/);
+        assert.match(out, /format \[options\] \[files\.\.\.\]/);
+    });
+
+    helpSuite(`should show the options of a command for ${flag}`, async () => {
+        const { code, out } = await cli(['format', flag]);
+        assert.is(code, EXIT_OK);
+        assert.match(out, 'Usage: pgn-tools format');
+        assert.match(out, '--in-place');
+    });
+}
+
+helpSuite('should report an unknown command as usage error', async () => {
+    const { code, err } = await cli(['bogus']);
+    assert.is(code, EXIT_USAGE);
+    assert.match(err, "unknown command 'bogus'");
+});
+
+helpSuite('should report an unknown option as usage error', async () => {
+    const { code, err } = await cli(['parse', '--bogus']);
+    assert.is(code, EXIT_USAGE);
+    assert.match(err, "unknown option '--bogus'");
+});
+
+const parseSuite = suite<Context>('When parsing with the CLI', { dir: '' });
+
+parseSuite.before.each(context => {
+    context.dir = mkdtempSync(join(tmpdir(), 'pgn-tools-cli-'));
+});
+
+parseSuite.after.each(context => {
+    rmSync(context.dir, { recursive: true, force: true });
+});
+
+parseSuite('should write all games of stdin as JSON array', async () => {
+    const { code, out, err } = await cli(['parse'], '1. e4 *\n\n1. d4 1-0');
+    assert.is(code, EXIT_OK);
+    assert.is(err, '');
+    const games = JSON.parse(out);
+    assert.is(games.length, 2);
+    assert.is(games[1].moves[0].notation.notation, 'd4');
+    assert.not.match(out.trim(), '\n', 'not pretty printed');
+});
+
+parseSuite('should pretty print with --pretty', async () => {
+    const { out } = await cli(['parse', '--pretty'], '1. e4 *');
+    assert.match(out, '[\n  {\n');
+});
+
+parseSuite('should join the games of all files, or map them with --map', async ({ dir }) => {
+    const a = join(dir, 'a.pgn'), b = join(dir, 'b.pgn');
+    writeFileSync(a, '1. e4 *');
+    writeFileSync(b, '1. d4 *\n\n1. c4 *');
+    assert.is(JSON.parse((await cli(['parse', a, b])).out).length, 3);
+    const mapped = JSON.parse((await cli(['parse', '--map', a, b])).out);
+    assert.equal(Object.keys(mapped), [a, b]);
+    assert.is(mapped[b].length, 2);
+});
+
+parseSuite('should report parse errors with position, continue, and exit with 1', async ({ dir }) => {
+    const bad = join(dir, 'bad.pgn'), good = join(dir, 'good.pgn');
+    writeFileSync(bad, '1. e4 ]]');
+    writeFileSync(good, '1. e4 *');
+    const { code, out, err } = await cli(['parse', bad, good]);
+    assert.is(code, EXIT_INVALID);
+    assert.match(err, `${bad}:1:7: Expected`);
+    assert.is(JSON.parse(out).length, 1, 'good file is still written');
+});
+
+parseSuite('should report a missing file as usage error', async ({ dir }) => {
+    const { code, out, err } = await cli(['parse', join(dir, 'missing.pgn')]);
+    assert.is(code, EXIT_USAGE);
+    assert.match(err, 'ENOENT');
+    assert.is(out, '');
+});
+
+const formatSuite = suite<Context>('When formatting with the CLI', { dir: '' });
+
+formatSuite.before.each(context => {
+    context.dir = mkdtempSync(join(tmpdir(), 'pgn-tools-cli-'));
+});
+
+formatSuite.after.each(context => {
+    rmSync(context.dir, { recursive: true, force: true });
+});
+
+formatSuite('should write normalised PGN of stdin to stdout', async () => {
+    const { code, out } = await cli(['format'], '[White "A"]\n1. e4 e5 2. Nf3 (2. f4) *\n1. d4 1-0');
+    assert.is(code, EXIT_OK);
+    assert.is(out, '[White "A"]\n[Result "*"]\n\n1. e4 e5 2. Nf3 ( 2. f4 ) *\n\n[Result "1-0"]\n\n1. d4 1-0\n');
+});
+
+formatSuite('should give the same result when formatting its own output', async () => {
+    const first = (await cli(['format'], '1. e4 {Comment} e5 (1... c5) 2. Nf3 *')).out;
+    assert.is((await cli(['format'], first)).out, first);
+});
+
+formatSuite('should write nothing for empty input', async () => {
+    const { code, out } = await cli(['format'], '');
+    assert.is(code, EXIT_OK);
+    assert.is(out, '');
+});
+
+formatSuite('should not change the files without file options', async ({ dir }) => {
+    const file = join(dir, 'game.pgn');
+    writeFileSync(file, '1.e4 e5 *');
+    const { out } = await cli(['format', file]);
+    assert.match(out, '1. e4 e5 *');
+    assert.is(readFileSync(file, 'utf8'), '1.e4 e5 *');
+    assert.equal(readdirSync(dir), ['game.pgn']);
+});
+
+formatSuite('should write files to --dir with --prefix and --suffix', async ({ dir }) => {
+    const file = join(dir, 'game.pgn'), outDir = join(dir, 'out');
+    writeFileSync(file, '1.e4 e5 *');
+    const { code, out } = await cli(['format', '--dir', outDir, '--prefix', 'p-', '--suffix', '-s', file]);
+    assert.is(code, EXIT_OK);
+    assert.is(out, '');
+    assert.is(readFileSync(join(outDir, 'p-game-s.pgn'), 'utf8'), '[Result "*"]\n\n1. e4 e5 *\n');
+    assert.is(readFileSync(file, 'utf8'), '1.e4 e5 *');
+});
+
+formatSuite('should overwrite the files with --in-place', async ({ dir }) => {
+    const file = join(dir, 'game.pgn');
+    writeFileSync(file, '1.e4 e5 *');
+    assert.is((await cli(['format', '--in-place', file])).code, EXIT_OK);
+    assert.is(readFileSync(file, 'utf8'), '[Result "*"]\n\n1. e4 e5 *\n');
+});
+
+formatSuite('should not overwrite a file that cannot be parsed', async ({ dir }) => {
+    const file = join(dir, 'bad.pgn');
+    writeFileSync(file, '1. e4 ]]');
+    assert.is((await cli(['format', '-i', file])).code, EXIT_INVALID);
+    assert.is(readFileSync(file, 'utf8'), '1. e4 ]]');
+});
+
+formatSuite('should refuse to write stdin to files', async ({ dir }) => {
+    const { code, err } = await cli(['format', '--dir', dir], '1. e4 *');
+    assert.is(code, EXIT_USAGE);
+    assert.match(err, 'needs input files');
+    assert.equal(readdirSync(dir), []);
+});
+
+// The binary needs the build (`npm run build`), as done in CI before the tests.
+const binary = join(__dirname, '..', 'bin', 'pgn-tools.js');
+const built = existsSync(join(__dirname, '..', 'lib', 'cli.mjs'));
+const binarySuite = suite('When calling the binary');
+
+(built ? binarySuite : binarySuite.skip)('should format stdin and exit with 0', () => {
+    const result = spawnSync(process.execPath, [binary, 'format'], { input: '1.e4 *', encoding: 'utf8' });
+    assert.is(result.status, EXIT_OK);
+    assert.is(result.stdout, '[Result "*"]\n\n1. e4 *\n');
+});
+
+(built ? binarySuite : binarySuite.skip)('should exit with 1 for invalid games', () => {
+    const result = spawnSync(process.execPath, [binary, 'parse'], { input: '1. e4 ]]', encoding: 'utf8' });
+    assert.is(result.status, EXIT_INVALID);
+    assert.match(result.stderr, '-:1:7:');
+});
+
+helpSuite.run();
+parseSuite.run();
+formatSuite.run();
+binarySuite.run();
