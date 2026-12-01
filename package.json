@@ -12,15 +12,15 @@
     "pgn"
   ],
   "bin": {
-    "pgn-tools": "./bin/pgn-tools.js",
-    "pgn-parse": "./bin/pgn-parse.js",
-    "pgn-read": "./bin/pgn-read.js",
-    "pgn-strip": "./bin/pgn-strip.js"
+    "pgn-tools": "./bin/pgn-tools.js"
   },
   "homepage": "https://github.com/mliebelt/pgn-tools/blob/master/README.md",
   "main": "lib/index.umd.js",
   "module": "lib/index.umd.js",
   "types": "lib/index.umd.d.ts",
+  "engines": {
+    "node": ">=22.12"
+  },
   "dependencies": {
     "@mliebelt/pgn-parser": "^1.4.20",
     "@mliebelt/pgn-reader": "^1.2.32",
@@ -42,11 +42,12 @@
   },
   "scripts": {
     "clean": "rm -fr lib/*",
-    "build": "npm run clean && npm run mjs && npm run umd && npm run dts",
+    "build": "npm run clean && npm run mjs && npm run umd && npm run dts && npm run cli",
     "mjs": "tsc -p tsconfig-mjs.json",
     "cjs": "tsc -p tsconfig.json",
     "umd": "rollup lib/mjs/index.js -c rollup.config.mjs -o lib/index.umd.js -f umd",
     "dts": "rollup -c rollup.config-dts.mjs",
+    "cli": "rollup -c rollup.config-cli.mjs",
     "test": "uvu -r tsx test",
     "prepare": "npm run build && npm test",
     "pgnp-duplicates": "node ./bin/pgnp-duplicates.js"
