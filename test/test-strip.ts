@@ -28,9 +28,9 @@ strippingVariantsSuite('should remove all variants in the games with option nova
 
 strippingVariantsSuite('should keep comments and NAGs with option novariants', () => {
     const pgn = stripped({ novariants: true });
-    assert.match(pgn, '{Game comment} 1. e4$1 {c1}');
+    assert.match(pgn, '{Game comment} 1. e4! {c1 [%csl Ga4]}');
     assert.match(pgn, '%csl Ga4');
-    assert.match(pgn, 'e5$14 2. Nf3 {c4} 1-0');
+    assert.match(pgn, 'e5 ⩲ 2. Nf3 {c4} 1-0');
     assert.not.match(pgn, '(');
 });
 
@@ -41,7 +41,7 @@ const strippingCommentsSuite = suite('When stripping all comments in a list of g
 strippingCommentsSuite('should remove all comments, also in variations and the game comment', () => {
     const pgn = stripped({ nocomments: true });
     assert.not.match(pgn, '{');
-    assert.match(pgn, '1. e4$1 e5$14 ( 1... c5 2. Nf3$2 ( 2. c3 ) ) 2. Nf3 1-0');
+    assert.match(pgn, '1. e4! e5 ⩲ ( 1... c5 2. Nf3? ( 2. c3 ) ) 2. Nf3 1-0');
 });
 
 strippingCommentsSuite('should remove comments before moves and diagram commands', () => {
@@ -57,7 +57,7 @@ const strippingNagsSuite = suite('When stripping NAGs in a list of games');
 strippingNagsSuite('should remove all NAGs, also symbols and in variations, and keep comments', () => {
     const pgn = stripped({ nonags: true });
     assert.not.match(pgn, '$');
-    assert.match(pgn, '{Game comment} 1. e4 {c1}');
+    assert.match(pgn, '{Game comment} 1. e4 {c1 [%csl Ga4]}');
     assert.match(pgn, '( 1... c5 {c3} 2. Nf3 ( 2. c3 {deep} ) )');
 });
 
@@ -76,7 +76,7 @@ for (const options of [undefined, { all: true }]) {
 }
 
 strippingAllSuite('should let explicit options win over all', () => {
-    assert.match(stripped({ all: true, nocomments: false }), '{Game comment} 1. e4 {c1}');
+    assert.match(stripped({ all: true, nocomments: false }), '{Game comment} 1. e4 {c1 [%csl Ga4]}');
 });
 
 strippingAllSuite.run();

@@ -192,8 +192,8 @@ stripSuite('should strip everything but the main line without options', async ()
 });
 
 stripSuite('should strip only what is given', async () => {
-    assert.match((await cli(['strip', '--novariants'], STRIP_PGN)).out, '{GC} 1. e4$1 {c1} e5 2. Nf3$14 1-0');
-    assert.match((await cli(['strip', '--nocomments'], STRIP_PGN)).out, '\n1. e4$1 e5 ( 1... c5 ) 2. Nf3$14 1-0');
+    assert.match((await cli(['strip', '--novariants'], STRIP_PGN)).out, '{GC} 1. e4! {c1} e5 2. Nf3 ⩲ 1-0');
+    assert.match((await cli(['strip', '--nocomments'], STRIP_PGN)).out, '\n1. e4! e5 ( 1... c5 ) 2. Nf3 ⩲ 1-0');
     assert.match((await cli(['strip', '--nonags'], STRIP_PGN)).out, '{GC} 1. e4 {c1} e5 ( 1... c5 {c3} ) 2. Nf3 1-0');
     assert.match((await cli(['strip', '--nocomments', '--nonags'], STRIP_PGN)).out, '\n1. e4 e5 ( 1... c5 ) 2. Nf3 1-0');
 });
