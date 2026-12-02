@@ -22,7 +22,7 @@
     "node": ">=22.12"
   },
   "dependencies": {
-    "@mliebelt/pgn-parser": "^1.4.20",
+    "@mliebelt/pgn-parser": "^1.5.0",
     "@mliebelt/pgn-reader": "^1.2.32",
     "@mliebelt/pgn-types": "^1.0.4",
     "@mliebelt/pgn-writer": "^1.1.0",
