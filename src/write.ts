@@ -1,6 +1,6 @@
 import {MappedParseTrees, ParseResult, WriteOptions} from "./types";
 import {ParseTree} from "@mliebelt/pgn-parser";
-import { writeGame } from "@mliebelt/pgn-writer"
+import { writeGame, type PgnWriterConfiguration } from "@mliebelt/pgn-writer"
 import { mkdirSync, writeFileSync } from 'fs'
 import { basename, dirname, extname, join } from 'path'
 
@@ -12,6 +12,7 @@ import { basename, dirname, extname, join } from 'path'
  *   - `dir` - directory to write the files to. Default is the directory of the original file.
  *   - `prefix` - prefix for the file name, e.g. `new-` writes `game.pgn` to `new-game.pgn`.
  *   - `suffix` - suffix for the file name (before the extension), e.g. `-new` writes `game.pgn` to `game-new.pgn`.
+ *   - `nags` - how NAGs are written (option of pgn-writer): `lichess` (default), `core`, `all` or `standard` (always `$<number>`).
  *   Without `dir`, `prefix` and `suffix`, the original files are overwritten.
  * @returns if `toFile` is true: the paths of the written files.
  *   If `toFile` is false: the PGN as string, per game (for a list of games) or per file (for mapped games).
@@ -26,12 +27,12 @@ export function write(games: ParseResult, options: WriteOptions = {}): string[] 
             console.error("You have to map games to files if you want to write them to a file. Aborting.")
             return []
         }
-        return games.map(game => writeGame(game))
+        return games.map(game => writeGame(game, writerConfiguration(options)))
     }
 
     const result = new Map<string, string>()
     for (const [file, fileGames] of games) {
-        result.set(file, writeGames(fileGames))
+        result.set(file, writeGames(fileGames, options))
     }
     if (!toFile) {
         return result
@@ -50,8 +51,13 @@ export function write(games: ParseResult, options: WriteOptions = {}): string[] 
 /**
  * Writes all games of one file, separated by an empty line, ending with a newline.
  */
-function writeGames(games: ParseTree[]): string {
-    return games.map(game => writeGame(game)).join("\n\n") + "\n"
+function writeGames(games: ParseTree[], options: WriteOptions): string {
+    return games.map(game => writeGame(game, writerConfiguration(options))).join("\n\n") + "\n"
+}
+
+/** The options that are passed on to pgn-writer. */
+function writerConfiguration(options: WriteOptions): PgnWriterConfiguration {
+    return options.nags ? { nags: options.nags } : {}
 }
 
 /**

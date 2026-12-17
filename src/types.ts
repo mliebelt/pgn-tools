@@ -1,4 +1,5 @@
 import {ParseTree} from "@mliebelt/pgn-parser";
+import type {ConfigurationNagsValues} from "@mliebelt/pgn-writer";
 
 export type StripOptions = {
     nocomments?: boolean,
@@ -28,7 +29,9 @@ export type WriteOptions = {
     prefix?: string,
     suffix?: string,
     dir?: string,
-    toFile?: boolean
+    toFile?: boolean,
+    /** How NAGs are written, see the option `nags` of pgn-writer. Default is the one of pgn-writer (`lichess`). */
+    nags?: ConfigurationNagsValues
 }
 
 export type ParseResult = ParseTree[] | MappedParseTrees
