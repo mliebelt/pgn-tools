@@ -103,5 +103,29 @@ writingStringsSuite('should return one string per file for mapped games, without
     assert.not.ok(existsSync('not-written.pgn'));
 });
 
+const NAGS_GAME = '1. e4 $1 e5 $14 2. Nf3 $141 Nc6 $23 *'
+const NAGS_EXPECTED = {
+    lichess: '1. e4! e5 ⩲ 2. Nf3 $141 Nc6 $23 *',
+    core: '1. e4! e5 $14 2. Nf3 $141 Nc6 $23 *',
+    all: '1. e4! e5 ⩲ 2. Nf3 ∇ Nc6 $23 *',
+    standard: '1. e4 $1 e5 $14 2. Nf3 $141 Nc6 $23 *',
+} as const
+
+for (const [nags, expected] of Object.entries(NAGS_EXPECTED) as [keyof typeof NAGS_EXPECTED, string][]) {
+    writingStringsSuite(`should write NAGs with the option nags: ${nags}`, () => {
+        assert.equal(write(parseGames(NAGS_GAME), { toFile: false, nags }), [`[Result "*"]\n\n${expected}`]);
+        assert.is(write(mapped('a.pgn', NAGS_GAME), { toFile: false, nags }).get('a.pgn'), `[Result "*"]\n\n${expected}\n`);
+    });
+}
+
+writingStringsSuite('should write NAGs as with nags: lichess by default', () => {
+    assert.equal(write(parseGames(NAGS_GAME), { toFile: false }), [`[Result "*"]\n\n${NAGS_EXPECTED.lichess}`]);
+});
+
+writingGamesSuite('should use the option nags when writing to files', ({ dir }) => {
+    const [file] = write(mapped('game.pgn', NAGS_GAME), { dir, nags: 'standard' });
+    assert.match(readFileSync(file, 'utf8'), NAGS_EXPECTED.standard);
+});
+
 writingGamesSuite.run();
 writingStringsSuite.run();

@@ -1,5 +1,6 @@
-import { Command, CommanderError } from 'commander'
+import { Command, CommanderError, Option } from 'commander'
 import { parseGames, ParseTree } from '@mliebelt/pgn-parser'
+import type { ConfigurationNagsValues } from '@mliebelt/pgn-writer'
 import { readFileSync } from 'fs'
 import { readFiles } from './pgn-tools'
 import { write } from './write'
@@ -40,7 +41,15 @@ type ParsedInput = { name: string, games?: ParseTree[] }
 
 class UsageError extends Error {}
 
-type OutputOptions = { dir?: string, prefix?: string, suffix?: string, inPlace?: boolean }
+/**
+ * Values of the option `--nags`. pgn-writer only exports the type, so the values are listed here.
+ * The `Record` ensures that the build fails if the list and the type of pgn-writer differ.
+ */
+const NAGS_VALUES = Object.keys({
+    lichess: true, core: true, all: true, standard: true,
+} satisfies Record<ConfigurationNagsValues, true>)
+
+type OutputOptions = { dir?: string, prefix?: string, suffix?: string, inPlace?: boolean, nags?: ConfigurationNagsValues }
 
 type StripCliOptions = { novariants?: boolean, nocomments?: boolean, nonags?: boolean, notags?: boolean, tags?: string, all?: boolean }
 
@@ -64,6 +73,7 @@ Examples:
   pgn-tools parse --pretty game.pgn
   pgn-tools format games/*.pgn --dir out
   pgn-tools strip --novariants --nocomments game.pgn
+  pgn-tools format --nags standard game.pgn
   cat game.pgn | pgn-tools strip --notags | pgn-tools parse
 
 Exit codes: 0 ok, 1 invalid games, 2 usage or read error.
@@ -89,6 +99,7 @@ Use "pgn-tools <command> -h" for the options of a command.`)
         .option('--prefix <prefix>', 'write the files with this prefix instead of stdout: <prefix><name>.pgn')
         .option('--suffix <suffix>', 'write the files with this suffix instead of stdout: <name><suffix>.pgn')
         .option('-i, --in-place', 'overwrite the original files instead of writing to stdout')
+        .addOption(new Option('--nags <style>', 'how to write NAGs: symbols of Lichess (lichess, the default), only ! ? !! ?? !? ?! (core), all known symbols (all), or always $<number> (standard)').choices(NAGS_VALUES))
 
     /** Reads and parses the files (or stdin), transforms the games, and writes them as PGN. */
     const writePgn = (files: string[], opts: OutputOptions, transform: (games: MappedParseTrees) => MappedParseTrees) => {
@@ -99,9 +110,9 @@ Use "pgn-tools <command> -h" for the options of a command.`)
         const parsed = parseInputs(readInputs(files, io), io, setExit)
         const games = transform(new Map(parsed.filter(p => p.games?.length).map(p => [p.name, p.games!])))
         if (toFile) {
-            write(games, { dir: opts.dir, prefix: opts.prefix, suffix: opts.suffix })
+            write(games, { dir: opts.dir, prefix: opts.prefix, suffix: opts.suffix, nags: opts.nags })
         } else {
-            io.stdout([...write(games, { toFile: false }).values()].join('\n'))
+            io.stdout([...write(games, { toFile: false, nags: opts.nags }).values()].join('\n'))
         }
     }
 
@@ -126,6 +137,9 @@ Use "pgn-tools <command> -h" for the options of a command.`)
             const notags = opts.tags ? opts.tags.split(',').map(t => t.trim()).filter(t => t) : opts.notags
             const options: StripOptions = { novariants: opts.novariants, nocomments: opts.nocomments, nonags: opts.nonags, notags, all: opts.all }
             const nothingGiven = Object.values(options).every(v => v === undefined)
+            if (opts.nags && (opts.nonags || opts.all || nothingGiven)) {
+                throw new UsageError('--nags has no effect, because all NAGs are removed (by --nonags, --all, or strip without options).')
+            }
             writePgn(files, opts, games => strip(games, nothingGiven ? { all: true } : options) as MappedParseTrees)
         })
 

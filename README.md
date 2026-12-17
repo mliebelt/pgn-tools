@@ -30,7 +30,7 @@ The current implementation is very early, but I want to provide some overview of
 
 * `readFile`: Sufficiently well implemented, should be usable directly by other commands then.
 * `strip`: Removes variations, comments, NAGs and tags (options `novariants`, `nocomments`, `nonags`, `noannotations`, `notags`, `all`), in the main line and in all variations. Returns changed copies.
-* `write`: Writes games as PGN. Mapped games (see `readFiles` with `mapInput`) are written one file per original file, all games of a file into the same file. Options: `dir` (output directory, default: directory of the original file), `prefix` and `suffix` (added to the file name: `<prefix><name><suffix>.pgn`), `toFile: false` (return the PGN strings instead of writing). Without `dir`, `prefix` and `suffix`, the original files are overwritten.
+* `write`: Writes games as PGN. Mapped games (see `readFiles` with `mapInput`) are written one file per original file, all games of a file into the same file. Options: `dir` (output directory, default: directory of the original file), `prefix` and `suffix` (added to the file name: `<prefix><name><suffix>.pgn`), `toFile: false` (return the PGN strings instead of writing), `nags` (how to write NAGs, values as for `--nags` below). Without `dir`, `prefix` and `suffix`, the original files are overwritten.
 
 ## Command Line
 
@@ -39,14 +39,24 @@ The command line tool is `pgn-tools <command> [options] [files...]` (Node.js 22.
 | Command | What it does | Options |
 |---|---|---|
 | `parse` | Writes the games as JSON (parse tree of pgn-parser), one array with all games. | `-p, --pretty`: indent the JSON. `-m, --map`: object from file name to games. |
-| `format` | Writes the games again as normalised PGN. | `-d, --dir <dir>`, `--prefix <prefix>`, `--suffix <suffix>`: write files (`<dir>/<prefix><name><suffix>.pgn`) instead of stdout. `-i, --in-place`: overwrite the original files. |
-| `strip` | Removes parts of the games and writes them as PGN. Without options: `--all`. | `--novariants`, `--nocomments` (also `[%...]` commands and the game comment), `--nonags`, `--notags` (all tags but `Result`), `--tags <a,b>` (only these tags), `--all` (variations, comments and NAGs; tags are kept). Output options as for `format`. |
+| `format` | Writes the games again as normalised PGN. | `-d, --dir <dir>`, `--prefix <prefix>`, `--suffix <suffix>`: write files (`<dir>/<prefix><name><suffix>.pgn`) instead of stdout. `-i, --in-place`: overwrite the original files. `--nags <style>`: how to write NAGs, see below. |
+| `strip` | Removes parts of the games and writes them as PGN. Without options: `--all`. | `--novariants`, `--nocomments` (also `[%...]` commands and the game comment), `--nonags`, `--notags` (all tags but `Result`), `--tags <a,b>` (only these tags), `--all` (variations, comments and NAGs; tags are kept). Output options and `--nags` as for `format`; `--nags` is a usage error if all NAGs are removed. |
+
+Values of `--nags` (the option `nags` of `pgn-writer`). NAGs without a symbol in the chosen style are written as `$<number>`:
+
+| Value | How NAGs are written |
+|---|---|
+| `lichess` (default) | The symbols used by Lichess and pgn-viewer: `e4!`, `Nf3 ⩲`. |
+| `core` | Only the six of the PGN specification as symbols: `!`, `?`, `!!`, `??`, `!?`, `?!`. |
+| `all` | All symbols that `pgn-parser` reads. |
+| `standard` | Always `$<number>`: `e4 $1` (export format of the PGN specification). |
 
 Examples:
 
 ```
 pgn-tools parse --pretty game1.pgn
 pgn-tools format games/*.pgn --dir normalised
+pgn-tools format --nags standard game1.pgn
 cat game1.pgn | pgn-tools format | pgn-tools parse
 pgn-tools strip --nocomments --nonags --suffix -clean games/*.pgn
 ```

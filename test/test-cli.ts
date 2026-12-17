@@ -226,6 +226,52 @@ stripSuite('should chain with other commands', async () => {
 });
 
 // The binary needs the build (`npm run build`), as done in CI before the tests.
+const nagsSuite = suite('When using --nags with the CLI');
+const NAGS_PGN = '1. e4 $1 e5 $14 2. Nf3 $141 (2. d4 $2) *'
+
+for (const [nags, expected] of [
+    ['lichess', '1. e4! e5 ⩲ 2. Nf3 $141 ( 2. d4? ) *'],
+    ['core', '1. e4! e5 $14 2. Nf3 $141 ( 2. d4? ) *'],
+    ['all', '1. e4! e5 ⩲ 2. Nf3 ∇ ( 2. d4? ) *'],
+    ['standard', '1. e4 $1 e5 $14 2. Nf3 $141 ( 2. d4 $2 ) *'],
+]) {
+    nagsSuite(`should format with --nags ${nags}`, async () => {
+        const { code, out } = await cli(['format', '--nags', nags], NAGS_PGN);
+        assert.is(code, EXIT_OK);
+        assert.match(out, expected);
+    });
+}
+
+nagsSuite('should use lichess by default', async () => {
+    assert.is((await cli(['format'], NAGS_PGN)).out, (await cli(['format', '--nags', 'lichess'], NAGS_PGN)).out);
+});
+
+nagsSuite('should strip with --nags, if the NAGs are kept', async () => {
+    const { code, out } = await cli(['strip', '--novariants', '--nags', 'standard'], NAGS_PGN);
+    assert.is(code, EXIT_OK);
+    assert.match(out, '1. e4 $1 e5 $14 2. Nf3 $141 *');
+});
+
+nagsSuite('should report an invalid value as usage error, with the allowed values', async () => {
+    for (const command of ['format', 'strip']) {
+        const { code, out, err } = await cli([command, '--nags', 'bogus'], NAGS_PGN);
+        assert.is(code, EXIT_USAGE);
+        assert.is(out, '');
+        assert.match(err, 'Allowed choices are lichess, core, all, standard');
+    }
+});
+
+nagsSuite('should report --nags as usage error, if strip removes all NAGs', async () => {
+    for (const options of [['--nonags'], ['--all'], []]) {
+        const { code, out, err } = await cli(['strip', ...options, '--nags', 'core'], NAGS_PGN);
+        assert.is(code, EXIT_USAGE);
+        assert.is(out, '');
+        assert.match(err, '--nags has no effect');
+    }
+});
+
+nagsSuite.run();
+
 const binary = join(__dirname, '..', 'bin', 'pgn-tools.js');
 const built = existsSync(join(__dirname, '..', 'lib', 'cli.mjs'));
 const binarySuite = suite('When calling the binary');
