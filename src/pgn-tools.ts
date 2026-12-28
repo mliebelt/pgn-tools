@@ -76,18 +76,38 @@ export function readFiles(files: string[], options: ReadOptions = { mapInput: fa
     return options.mapInput ? resultMap : resultArray;
 }
 
-/**
- * Sorts an array of PGN parse trees.
- *
- * @param games - Array of PgnParseTree objects to sort.
- * @param options - optional parameter of sort options, with default ascending == true
- * @returns Sorted array of PgnParseTree objects.
- */
-export function sort(games: ParseTree[], options: SortOptions = {orderAscending: true}) {
-    // TODO: implement sorting logic
-    return [];
+/** Find the PGN representation of a tag, including parsed dates, times and time controls. */
+function sortTagValue(game: ParseTree, tag: string): string | undefined {
+    if (!game.tags || !Object.prototype.hasOwnProperty.call(game.tags, tag)) return undefined;
+    const value: unknown = game.tags[tag];
+    if (typeof value === 'string' || typeof value === 'number') return String(value);
+    if (value && typeof value === 'object' && 'value' in value && typeof value.value === 'string') {
+        return value.value;
+    }
+    return undefined;
 }
 
+/**
+ * Returns a sorted copy of the games. The default key is Date, or ECO when
+ * sortByEcoCode is set. Additional sortTags are compared in their given order.
+ * Missing values follow present values in either direction, and ties are stable.
+ */
+export function sort(games: ParseTree[], options: SortOptions = {}): ParseTree[] {
+    const tags = options.sortByEcoCode ? ['ECO', ...(options.sortTags ?? [])] : (options.sortTags ?? ['Date']);
+    const direction = options.orderAscending === false ? -1 : 1;
+    const collator = new Intl.Collator('en', {numeric: true});
+    return [...games].sort((left, right) => {
+        for (const tag of tags) {
+            const a = sortTagValue(left, tag), b = sortTagValue(right, tag);
+            if (a === b) continue;
+            if (a === undefined) return 1;
+            if (b === undefined) return -1;
+            const comparison = collator.compare(a, b);
+            if (comparison !== 0) return direction * comparison;
+        }
+        return 0;
+    });
+}
 
 /**
  * Iterate over a ParseResult and apply a callback to each game. This looping mechanism ensures, that the logic done inside (working on a game) is independent of the type of the games parameter.
