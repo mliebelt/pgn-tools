@@ -1,6 +1,6 @@
 import { suite } from 'uvu';
 import assert from 'uvu/assert';
-import {readFiles, sort} from "../src"
+import {readFiles, readGames, sort} from "../src"
 import * as reader from "@mliebelt/pgn-reader"
 import { parseGames } from "@mliebelt/pgn-parser"
 import {unlink, unlinkSync} from 'fs'
@@ -115,3 +115,18 @@ readingFilesHandlingErrors('should throw error on missing file', () => {
         should(result.size).eql(2)
     })*/
 readingFilesHandlingErrors.run()
+
+
+// readGames uses pgn-reader, which has its own copy of pgn-parser in its bundle. Both have to read the same games.
+const readingSameGames = suite('When reading the same file with pgn-reader and pgn-parser')
+
+readingSameGames('should accept lines that start with %, and a NAG after a comment', () => {
+    const file = path.resolve(__dirname, './fixtures/escape-lines.pgn')
+    const parsed = parseGames(readFiles([file])[0])
+    const read = readGames(file)
+    assert.is(parsed.length, 2)
+    assert.is(read.length, 2)
+    assert.equal(parsed[0].moves[0].nag, ['$1'])
+    assert.equal(read[0].moves[0].nag, ['$1'])
+})
+readingSameGames.run()

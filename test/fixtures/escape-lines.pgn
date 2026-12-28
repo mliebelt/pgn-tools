@@ -1,0 +1,5 @@
+% escape line before the first game
+1. e4 {comment} $1 e5 *
+
+% escape line between the games
+1. d4 d5 *
