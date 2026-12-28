@@ -80,17 +80,31 @@ export function readFiles(files: string[], options: ReadOptions = { mapInput: fa
 function sortTagValue(game: ParseTree, tag: string): string | undefined {
     if (!game.tags || !Object.prototype.hasOwnProperty.call(game.tags, tag)) return undefined;
     const value: unknown = game.tags[tag];
-    if (typeof value === 'string' || typeof value === 'number') return String(value);
-    if (value && typeof value === 'object' && 'value' in value && typeof value.value === 'string') {
-        return value.value;
+    let text: string;
+    if (typeof value === 'string' || typeof value === 'number') {
+        text = String(value);
+    } else if (value && typeof value === 'object' && 'value' in value && typeof value.value === 'string') {
+        text = value.value;
+    } else {
+        return undefined;
     }
-    return undefined;
+    // A partial or unknown date is not a sortable date.
+    if ((tag === 'Date' || tag === 'EventDate' || tag === 'UTCDate') && text.includes('?')) {
+        return undefined;
+    }
+    // The parser represents an unrated Elo ("-" or "") as zero.
+    // Do not apply this rule to other numeric tags, e.g. PlyCount.
+    if ((tag === 'WhiteElo' || tag === 'BlackElo') && (text === '0' || text === '-' || text === '')) {
+        return undefined;
+    }
+    return text;
 }
 
 /**
  * Returns a sorted copy of the games. The default key is Date, or ECO when
  * sortByEcoCode is set. Additional sortTags are compared in their given order.
- * Missing values follow present values in either direction, and ties are stable.
+ * Missing values (including unknown/partial dates and unrated Elo) follow
+ * present values in either direction, and ties are stable.
  */
 export function sort(games: ParseTree[], options: SortOptions = {}): ParseTree[] {
     const tags = options.sortByEcoCode ? ['ECO', ...(options.sortTags ?? [])] : (options.sortTags ?? ['Date']);
