@@ -48,27 +48,50 @@ sortingGamesSuite('compares numeric ratings and custom tags naturally', () => {
     assert.equal(sort([a, b], {sortTags: ['Group']}), [b, a]);
 });
 
-sortingGamesSuite('keeps unknown and partial dates last, including the default Date sort', () => {
-    const unknown = game('[Date "????.??.??"]');
-    const partialYear = game('[Date "2023.??.??"]');
-    const partialMonth = game('[Date "2022.05.??"]');
-    const absent = game();
-    const newer = game('[Date "2024.01.01"]'), older = game('[Date "2023.12.30"]');
-    const input = [unknown, newer, partialYear, older, absent, partialMonth];
-    const missing = [unknown, partialYear, absent, partialMonth];
-    assert.equal(sort(input), [older, newer, ...missing]);
-    assert.equal(sort(input, {orderAscending: false}), [newer, older, ...missing]);
-    assert.equal(input, [unknown, newer, partialYear, older, absent, partialMonth]);
-});
+for (const tag of ['Date', 'EventDate', 'UTCDate']) {
+    const dates = (values: string[], orderAscending: boolean) => {
+        const games = values.map(value => game(`[${tag} "${value}"]`));
+        return sort(games, {sortTags: [tag], orderAscending}).map(sorted => values[games.indexOf(sorted)]);
+    };
 
-for (const tag of ['EventDate', 'UTCDate']) {
-    sortingGamesSuite(`treats placeholders in ${tag} as missing in both directions`, () => {
-        const unknown = game(`[${tag} "????.??.??"]`);
-        const partial = game(`[${tag} "2023.??.??"]`);
-        const known = game(`[${tag} "2023.12.30"]`);
-        const input = [unknown, partial, known];
-        assert.equal(sort(input, {sortTags: [tag]}), [known, unknown, partial]);
-        assert.equal(sort(input, {sortTags: [tag], orderAscending: false}), [known, unknown, partial]);
+    sortingGamesSuite(`sorts partial dates in ${tag} by their known part, after more exact ones`, () => {
+        const input = ['????.??.??', '2023.??.??', '2024.01.02', '2023.05.??', '1999.12.31', '2023.05.01', '2023.11.30'];
+        assert.equal(dates(input, true),
+            ['1999.12.31', '2023.05.01', '2023.05.??', '2023.11.30', '2023.??.??', '2024.01.02', '????.??.??']);
+        assert.equal(dates(input, false),
+            ['2024.01.02', '2023.11.30', '2023.05.01', '2023.05.??', '2023.??.??', '1999.12.31', '????.??.??']);
+    });
+
+    sortingGamesSuite(`sorts partial years and other date notations in ${tag}`, () => {
+        const input = ['????.05.01', '196?.??.??', '2023.?.?', '1961.01.01', '2023-4-1', '195?.??.??', '2023.12.1', '2024'];
+        assert.equal(dates(input, true),
+            ['195?.??.??', '1961.01.01', '196?.??.??', '2023-4-1', '2023.12.1', '2023.?.?', '2024', '????.05.01']);
+        assert.equal(dates(input, false),
+            ['2024', '2023.12.1', '2023-4-1', '2023.?.?', '1961.01.01', '196?.??.??', '195?.??.??', '????.05.01']);
+    });
+
+    sortingGamesSuite(`keeps unknown and invalid dates in ${tag} last, in input order`, () => {
+        const input = ['????.??.??', '2023.??.??', 'unknown', '', '?', '2023.12.30'];
+        const expected = ['2023.12.30', '2023.??.??', '????.??.??', 'unknown', '', '?'];
+        assert.equal(dates(input, true), expected);
+        assert.equal(dates(input, false), expected);
+    });
+}
+
+for (const [tag, low, high, ...unknown] of [
+    ['White', 'Anand', 'Carlsen', '?', ''],
+    ['ECO', 'A00', 'C20', '?', ''],
+    ['Round', '1.2', '1.10', '?', '-', ''],
+    ['WhiteTitle', 'FM', 'GM', '-', '?'],
+    ['UTCTime', '09:10:11', '12:00:01', '??:??:??', '?'],
+    ['TimeControl', '-', '60', '?'],
+    ['Group', 'pool 2', 'pool 11', '?'],
+]) {
+    sortingGamesSuite(`keeps unknown values in ${tag} last in both directions`, () => {
+        const absent = game(), a = game(`[${tag} "${low}"]`), b = game(`[${tag} "${high}"]`);
+        const missing = [...unknown.map(value => game(`[${tag} "${value}"]`)), absent];
+        assert.equal(sort([...missing, b, a], {sortTags: [tag]}), [a, b, ...missing]);
+        assert.equal(sort([...missing, a, b], {sortTags: [tag], orderAscending: false}), [b, a, ...missing]);
     });
 }
 
@@ -85,7 +108,7 @@ for (const tag of ['WhiteElo', 'BlackElo']) {
 
 sortingGamesSuite('uses secondary keys when different missing placeholders tie', () => {
     const a = game('[Date "????.??.??"]\n[WhiteElo "-"]\n[Event "A"]');
-    const b = game('[Date "2023.??.??"]\n[WhiteElo "900"]');
+    const b = game('[Date "?"]\n[WhiteElo "900"]');
     const c = game('[WhiteElo "2100"]');
     const d = game('[Date "2024.01.01"]\n[WhiteElo "-"]');
     const e = game('[WhiteElo "-"]\n[Event "B"]');
@@ -95,7 +118,7 @@ sortingGamesSuite('uses secondary keys when different missing placeholders tie',
     assert.equal(sort(input, {sortTags: keys, orderAscending: false}), [d, c, b, e, a]);
 });
 
-sortingGamesSuite('does not treat zero or question marks in unrelated tags as missing', () => {
+sortingGamesSuite('does not treat zero or partial question marks in unrelated tags as missing', () => {
     const zero = game('[PlyCount "0"]'), one = game('[PlyCount "1"]'), absent = game();
     assert.equal(sort([one, absent, zero], {sortTags: ['PlyCount']}), [zero, one, absent]);
     assert.equal(sort([zero, absent, one], {sortTags: ['PlyCount'], orderAscending: false}), [one, zero, absent]);

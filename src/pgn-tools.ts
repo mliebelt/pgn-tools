@@ -76,7 +76,34 @@ export function readFiles(files: string[], options: ReadOptions = { mapInput: fa
     return options.mapInput ? resultMap : resultArray;
 }
 
-/** Find the PGN representation of a tag, including parsed dates, times and time controls. */
+const DATE_TAGS = ['Date', 'EventDate', 'UTCDate'];
+const ELO_TAGS = ['WhiteElo', 'BlackElo'];
+/** Tags where "-" stands for "no value". In other tags it may be a known value, e.g. no time control in TimeControl. */
+const DASH_IS_MISSING_TAGS = [...ELO_TAGS, 'Round', 'WhiteTitle', 'BlackTitle', 'WhiteNA', 'BlackNA'];
+
+/**
+ * Normalize a date to 8 characters (yyyymmdd), with "?" for each unknown digit.
+ * Returns undefined if the text is not a date.
+ */
+function sortDateKey(text: string): string | undefined {
+    if (!/^[\d?]{1,4}([.\/-][\d?]{1,2}){0,2}$/.test(text)) return undefined;
+    const [year, month = '?', day = '?'] = text.split(/[.\/-]/);
+    const pad = (part: string, length: number) => part.padStart(length, /\d/.test(part) ? '0' : '?');
+    return pad(year, 4) + pad(month, 2) + pad(day, 2);
+}
+
+/** Compare 2 date keys digit by digit. An unknown digit follows the known ones in either direction. */
+function compareDateKeys(a: string, b: string, direction: number): number {
+    for (let i = 0; i < a.length; i++) {
+        if (a[i] === b[i]) continue;
+        if (a[i] === '?') return 1;
+        if (b[i] === '?') return -1;
+        return a[i] < b[i] ? -direction : direction;
+    }
+    return 0;
+}
+
+/** Find the value to sort a tag by, or undefined if the tag is missing or its value is unknown. */
 function sortTagValue(game: ParseTree, tag: string): string | undefined {
     if (!game.tags || !Object.prototype.hasOwnProperty.call(game.tags, tag)) return undefined;
     const value: unknown = game.tags[tag];
@@ -88,23 +115,21 @@ function sortTagValue(game: ParseTree, tag: string): string | undefined {
     } else {
         return undefined;
     }
-    // A partial or unknown date is not a sortable date.
-    if ((tag === 'Date' || tag === 'EventDate' || tag === 'UTCDate') && text.includes('?')) {
-        return undefined;
-    }
+    // Empty or completely unknown: "?", "????.??.??", "??:??:??"
+    if (text === '' || /^\?+([.:\/-]\?+)*$/.test(text)) return undefined;
+    if (text === '-' && DASH_IS_MISSING_TAGS.includes(tag)) return undefined;
     // The parser represents an unrated Elo ("-" or "") as zero.
     // Do not apply this rule to other numeric tags, e.g. PlyCount.
-    if ((tag === 'WhiteElo' || tag === 'BlackElo') && (text === '0' || text === '-' || text === '')) {
-        return undefined;
-    }
-    return text;
+    if (text === '0' && ELO_TAGS.includes(tag)) return undefined;
+    return DATE_TAGS.includes(tag) ? sortDateKey(text) : text;
 }
 
 /**
  * Returns a sorted copy of the games. The default key is Date, or ECO when
  * sortByEcoCode is set. Additional sortTags are compared in their given order.
- * Missing values (including unknown/partial dates and unrated Elo) follow
- * present values in either direction, and ties are stable.
+ * Missing and unknown values follow present values in either direction, and ties
+ * are stable. Partial dates are sorted by their known part, after the dates that
+ * are known more exactly.
  */
 export function sort(games: ParseTree[], options: SortOptions = {}): ParseTree[] {
     const tags = options.sortByEcoCode ? ['ECO', ...(options.sortTags ?? [])] : (options.sortTags ?? ['Date']);
@@ -116,8 +141,10 @@ export function sort(games: ParseTree[], options: SortOptions = {}): ParseTree[]
             if (a === b) continue;
             if (a === undefined) return 1;
             if (b === undefined) return -1;
-            const comparison = collator.compare(a, b);
-            if (comparison !== 0) return direction * comparison;
+            const comparison = DATE_TAGS.includes(tag)
+                ? compareDateKeys(a, b, direction)
+                : direction * collator.compare(a, b);
+            if (comparison !== 0) return comparison;
         }
         return 0;
     });
