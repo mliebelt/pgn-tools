@@ -210,6 +210,42 @@ stripSuite('should refuse --notags together with --tags', async () => {
     assert.is(out, '');
 });
 
+stripSuite('should keep selected tags and the result without stripping annotations or variations', async () => {
+    const { code, out } = await cli(['strip', '--keep-tags', 'Unknown, WhiteElo', '--nags', 'standard'], STRIP_PGN);
+    assert.is(code, EXIT_OK);
+    assert.is(out, '[Result "1-0"]\n[WhiteElo "2000"]\n\n{GC} 1. e4 $1 {c1} e5 ( 1... c5 {c3} ) 2. Nf3 $14 1-0\n');
+});
+
+stripSuite('should keep the available roster tags with --keep-tags 7r and --all', async ({ dir }) => {
+    const file = join(dir, 'game.pgn');
+    writeFileSync(file, STRIP_PGN);
+    const { code, out } = await cli(['strip', '--all', '--keep-tags', '7r', file]);
+    assert.is(code, EXIT_OK);
+    assert.is(out, '[Event "E"]\n[Result "1-0"]\n\n1. e4 e5 2. Nf3 1-0\n');
+    assert.is(readFileSync(file, 'utf8'), STRIP_PGN);
+});
+
+stripSuite('should reject --keep-tags with either tag removal option', async () => {
+    for (const args of [['--notags'], ['--tags', 'WhiteElo']]) {
+        const { code, err, out } = await cli(['strip', '--keep-tags', 'Event', ...args], STRIP_PGN);
+        assert.is(code, EXIT_USAGE);
+        assert.match(err, '--keep-tags');
+        assert.match(err, args[0]);
+        assert.is(out, '');
+    }
+});
+
+stripSuite('should require a tag name after --keep-tags before writing a file', async ({ dir }) => {
+    const file = join(dir, 'game.pgn');
+    writeFileSync(file, STRIP_PGN);
+    for (const value of [' , ', '--notags']) {
+        const { code, err } = await cli(['strip', '-i', '--keep-tags', value, file]);
+        assert.is(code, EXIT_USAGE);
+        assert.match(err, 'at least one tag');
+        assert.is(readFileSync(file, 'utf8'), STRIP_PGN);
+    }
+});
+
 stripSuite('should write files with the output options', async ({ dir }) => {
     const file = join(dir, 'game.pgn');
     writeFileSync(file, STRIP_PGN);

@@ -30,7 +30,7 @@ The current implementation is very early, but I want to provide some overview of
 
 * `readFile`: Sufficiently well implemented, should be usable directly by other commands then.
 * `sort(games, options?)`: Returns a sorted copy of the games, by date ascending by default. Use `sortTags` (for example `["Event", "Round"]`) instead of the default key, `sortByEcoCode: true` to compare the ECO tag first, and `orderAscending: false` for descending order. A missing tag sorts after a present one in both directions. Unknown values count as missing: empty values, `?` (also `????.??.??` and `??:??:??`), `-` in `Round`, `WhiteTitle`, `BlackTitle`, `WhiteNA` and `BlackNA`, and unrated Elo values (`-` or zero in `WhiteElo` and `BlackElo`). Zero in other numeric tags and `-` in other tags (for example `TimeControl`) remain values. Partial dates in `Date`, `EventDate` and `UTCDate` are sorted by their known part, after the more exact dates in both directions: `2023.??.??` comes after all dates known to be in 2023, and before (descending: after) those of 2024. Games with equal keys keep their input order.
-* `strip`: Removes variations, comments, NAGs and tags (options `novariants`, `nocomments`, `nonags`, `noannotations`, `notags`, `all`), in the main line and in all variations. Returns changed copies.
+* `strip`: Removes variations, comments, NAGs and tags (options `novariants`, `nocomments`, `nonags`, `noannotations`, `notags`, `keepTags`, `all`), in the main line and in all variations. Returns changed copies. For example, `strip(games, { keepTags: ["White", "Black"] })` keeps the players and `Result`. The list `["7r"]` keeps the Seven Tag Roster and `[]` keeps only `Result`. The options `keepTags` and `notags` are mutually exclusive.
 * `write`: Writes games as PGN. Mapped games (see `readFiles` with `mapInput`) are written one file per original file, all games of a file into the same file. Options: `dir` (output directory, default: directory of the original file), `prefix` and `suffix` (added to the file name: `<prefix><name><suffix>.pgn`), `toFile: false` (return the PGN strings instead of writing), `nags` (how to write NAGs, values as for `--nags` below). Without `dir`, `prefix` and `suffix`, the original files are overwritten.
 
 ## Command Line
@@ -41,7 +41,9 @@ The command line tool is `pgn-tools <command> [options] [files...]` (Node.js 22.
 |---|---|---|
 | `parse` | Writes the games as JSON (parse tree of pgn-parser), one array with all games. | `-p, --pretty`: indent the JSON. `-m, --map`: object from file name to games. |
 | `format` | Writes the games again as normalised PGN. | `-d, --dir <dir>`, `--prefix <prefix>`, `--suffix <suffix>`: write files (`<dir>/<prefix><name><suffix>.pgn`) instead of stdout. `-i, --in-place`: overwrite the original files. `--nags <style>`: how to write NAGs, see below. |
-| `strip` | Removes parts of the games and writes them as PGN. Without options: `--all`. | `--novariants`, `--nocomments` (also `[%...]` commands and the game comment), `--nonags`, `--notags` (all tags but `Result`), `--tags <a,b>` (only these tags), `--all` (variations, comments and NAGs; tags are kept). Output options and `--nags` as for `format`; `--nags` is a usage error if all NAGs are removed. |
+| `strip` | Removes parts of the games and writes them as PGN. Without options: `--all`. | `--novariants`, `--nocomments` (also `[%...]` commands and the game comment), `--nonags`, `--notags` (remove all tags but `Result`), `--tags <a,b>` (remove the named tags), `--keep-tags <a,b>` (keep the named tags), `--all` (remove variations, comments and NAGs). Output options and `--nags` as for `format`. Using `--nags` is a usage error if all NAGs are removed. |
+
+Use at most one of `--notags`, `--tags` and `--keep-tags`. All three keep `Result` for the game termination marker. With `--keep-tags`, give one or more comma-separated names. Names are case-sensitive. The shorthand `7r` stands for the Seven Tag Roster (`Event`, `Site`, `Date`, `Round`, `White`, `Black`, `Result`) and can be combined with other names. Missing tags are not added. Add `--all` to strip annotations and variations as well.
 
 Values of `--nags` (the option `nags` of `pgn-writer`). NAGs without a symbol in the chosen style are written as `$<number>`:
 
@@ -60,6 +62,8 @@ pgn-tools format games/*.pgn --dir normalised
 pgn-tools format --nags standard game1.pgn
 cat game1.pgn | pgn-tools format | pgn-tools parse
 pgn-tools strip --nocomments --nonags --suffix -clean games/*.pgn
+pgn-tools strip --keep-tags White,Black game1.pgn
+pgn-tools strip --keep-tags 7r,WhiteElo,BlackElo --all game1.pgn
 ```
 
 Exit codes: `0` ok, `1` invalid games (parse errors are reported on stderr with file, line and column; the other files are still processed), `2` usage or read error.
