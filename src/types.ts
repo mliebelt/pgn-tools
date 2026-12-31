@@ -10,6 +10,7 @@ export type StripOptions = {
     noannotations?: boolean,
     moveNumbers?: boolean,
     notags?: boolean | string[],
+    keepTags?: string[],
     novariants?: boolean,
     all?: boolean
 }

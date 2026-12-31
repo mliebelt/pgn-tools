@@ -51,7 +51,11 @@ const NAGS_VALUES = Object.keys({
 
 type OutputOptions = { dir?: string, prefix?: string, suffix?: string, inPlace?: boolean, nags?: ConfigurationNagsValues }
 
-type StripCliOptions = { novariants?: boolean, nocomments?: boolean, nonags?: boolean, notags?: boolean, tags?: string, all?: boolean }
+type StripCliOptions = { novariants?: boolean, nocomments?: boolean, nonags?: boolean, notags?: boolean, tags?: string, keepTags?: string, all?: boolean }
+
+function tagNames(names?: string) {
+    return names?.split(',').map(t => t.trim()).filter(t => t)
+}
 
 /**
  * Runs the CLI with the given arguments (without `node` and the script name).
@@ -128,14 +132,22 @@ Use "pgn-tools <command> -h" for the options of a command.`)
         .option('--nocomments', 'remove all comments (including [%...] commands and the game comment)')
         .option('--nonags', 'remove all NAGs ($1, !, ...)')
         .option('--notags', 'remove all tags but Result')
-        .option('--tags <names>', 'remove the tags with these names, separated by comma: --tags WhiteElo,BlackElo')
-        .option('--all', 'remove everything but the main line: variations, comments and NAGs (tags are kept)'))
+        .option('--tags <names>', 'remove the named tags except Result, e.g. --tags WhiteElo,BlackElo')
+        .addOption(new Option('--keep-tags <names>', 'keep only these comma-separated tags and Result, e.g. Event,White or 7r for the Seven Tag Roster')
+            .conflicts(['notags', 'tags']))
+        .option('--all', 'remove variations, comments and NAGs (tags are kept unless filtered separately)'))
         .action((files: string[], opts: OutputOptions & StripCliOptions) => {
             if (opts.notags && opts.tags) {
                 throw new UsageError('Use either --notags or --tags, not both.')
             }
-            const notags = opts.tags ? opts.tags.split(',').map(t => t.trim()).filter(t => t) : opts.notags
-            const options: StripOptions = { novariants: opts.novariants, nocomments: opts.nocomments, nonags: opts.nonags, notags, all: opts.all }
+            const notags = opts.tags ? tagNames(opts.tags) : opts.notags
+            const keepTags = tagNames(opts.keepTags)
+            if (keepTags && (keepTags.length === 0 || keepTags.some(name => name.startsWith('-')))) {
+                throw new UsageError('--keep-tags needs at least one tag name.')
+            }
+            const options: StripOptions = {
+                novariants: opts.novariants, nocomments: opts.nocomments, nonags: opts.nonags, notags, keepTags, all: opts.all
+            }
             const nothingGiven = Object.values(options).every(v => v === undefined)
             if (opts.nags && (opts.nonags || opts.all || nothingGiven)) {
                 throw new UsageError('--nags has no effect, because all NAGs are removed (by --nonags, --all, or strip without options).')

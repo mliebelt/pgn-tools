@@ -97,6 +97,33 @@ strippingTagsSuite('should keep the tags without notags', () => {
     assert.match(stripped({ nocomments: true }), '[WhiteElo "2000"]');
 });
 
+strippingTagsSuite('should keep only the named tags, Result and the parser messages in a copy', () => {
+    const games = parseGames(PGN);
+    const before = structuredClone(games);
+    const [game] = strip(games, { keepTags: ['White', 'WhiteElo', 'Unknown'] }) as ParseTree[];
+    assert.equal(game.tags, { White: 'A', WhiteElo: 2000, Result: '1-0', messages: before[0].tags!.messages });
+    assert.equal(game.moves, before[0].moves);
+    assert.equal(games, before);
+});
+
+strippingTagsSuite('should expand 7r to the Seven Tag Roster, also with extra names', () => {
+    const roster = '[Event "E"]\n[Site "S"]\n[Date "2025.03.05"]\n[Round "2"]\n[White "A"]\n[Black "B"]\n[Result "1/2-1/2"]';
+    const moves = '\n\n1. e4 e5 1/2-1/2';
+    const pgn = roster + '\n[WhiteElo "2000"]\n[Annotator "X"]' + moves;
+    assert.is(stripped({ keepTags: ['7r'] }, pgn), roster + moves);
+    assert.is(stripped({ keepTags: ['7r', 'Annotator'] }, pgn), roster + '\n[Annotator "X"]' + moves);
+});
+
+strippingTagsSuite('should keep Result even for an empty list or when named for removal', () => {
+    assert.is(stripped({ keepTags: [] }), stripped({ notags: true }));
+    assert.is(stripped({ notags: ['White', 'Result'] }), stripped({ notags: ['White'] }));
+});
+
+strippingTagsSuite('should reject keepTags together with notags', () => {
+    assert.throws(() => stripped({ keepTags: ['White'], notags: true }), /keepTags/);
+    assert.throws(() => stripped({ keepTags: ['White'], notags: ['Event'] }), /keepTags/);
+});
+
 strippingTagsSuite.run();
 
 const strippingMappedWaySuite = suite('When stripping a list of games the mapped way');
@@ -114,6 +141,18 @@ strippingMappedWaySuite('should not change the given games', () => {
     const before = JSON.stringify(games);
     strip(games, { all: true, notags: true });
     assert.is(JSON.stringify(games), before);
+});
+
+strippingMappedWaySuite('should filter the tags of every game without changing the mapped input', () => {
+    const games = new Map([['a.pgn', parseGames(PGN + '\n\n[Event "F"]\n\n1. d4 *')], ['b.pgn', parseGames(PGN)]]);
+    const before = structuredClone(games);
+    const result = strip(games, { keepTags: ['White'], all: true }) as MappedParseTrees;
+    const main = '[White "A"]\n[Result "1-0"]\n\n1. e4 e5 2. Nf3 1-0\n';
+    assert.equal([...write(result, { toFile: false })], [
+        ['a.pgn', main + '\n[Result "*"]\n\n1. d4 *\n'],
+        ['b.pgn', main],
+    ]);
+    assert.equal([...games], [...before]);
 });
 
 strippingMappedWaySuite.run();
