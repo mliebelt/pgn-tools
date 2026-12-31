@@ -45,6 +45,8 @@ The command line tool is `pgn-tools <command> [options] [files...]` (Node.js 22.
 
 Use at most one of `--notags`, `--tags` and `--keep-tags`. All three keep `Result` for the game termination marker. With `--keep-tags`, give one or more comma-separated names. Names are case-sensitive. The shorthand `7r` stands for the Seven Tag Roster (`Event`, `Site`, `Date`, `Round`, `White`, `Black`, `Result`) and can be combined with other names. Missing tags are not added. Add `--all` to strip annotations and variations as well.
 
+Games that do not start from the normal starting position need the tags `SetUp` and `FEN` to be replayed. They are not part of the Seven Tag Roster, so name them as well: `--keep-tags 7r,SetUp,FEN`. `--notags` always removes them, use `--keep-tags SetUp,FEN` instead.
+
 Values of `--nags` (the option `nags` of `pgn-writer`). NAGs without a symbol in the chosen style are written as `$<number>`:
 
 | Value | How NAGs are written |
